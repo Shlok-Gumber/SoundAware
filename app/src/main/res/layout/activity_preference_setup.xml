@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:gravity="center">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Choose Your Listening Style"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="32dp" />
+
+    <RadioGroup
+        android:id="@+id/radioGroupPreference"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <RadioButton
+            android:id="@+id/radioRelaxed"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Relaxed Listener (Low Volume)"
+            android:textSize="16sp"
+            android:padding="16dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="I prefer lower volumes for comfortable listening"
+            android:textSize="12sp"
+            android:paddingStart="48dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp"
+            android:textColor="#666666" />
+
+        <RadioButton
+            android:id="@+id/radioBalanced"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Balanced Listener (Normal Volume)"
+            android:textSize="16sp"
+            android:padding="16dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="I use moderate volumes most of the time"
+            android:textSize="12sp"
+            android:paddingStart="48dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp"
+            android:textColor="#666666" />
+
+        <RadioButton
+            android:id="@+id/radioHighVolume"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="High-Volume Listener"
+            android:textSize="16sp"
+            android:padding="16dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="I prefer louder volumes or have hearing difficulties"
+            android:textSize="12sp"
+            android:paddingStart="48dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp"
+            android:textColor="#666666" />
+
+    </RadioGroup>
+
+    <Button
+        android:id="@+id/btnSavePreference"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Save Preference"
+        android:layout_marginTop="32dp"
+        android:padding="16dp"
+        android:textSize="16sp" />
+
+</LinearLayout>
