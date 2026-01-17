@@ -1,83 +1,85 @@
 package com.shlok.soundaware
 
-import android.os.Bundle
 import android.content.Intent
 import android.os.Build
-import androidx.activity.enableEdgeToEdge
+import android.os.Bundle
+import android.widget.Button
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
-    companion object {
-        private const val PERMISSION_REQUEST_CODE = 101
-    }
+    private lateinit var toggleButton: Button
+    private lateinit var statusText: TextView
+    private var isServiceRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContentView(R.layout.activity_main)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
-            insets
-        }
 
-        checkAndRequestPermissions()
-    }
+        toggleButton = findViewById(R.id.toggleServiceButton)
+        statusText = findViewById(R.id.statusText)
 
-    private fun checkAndRequestPermissions() {
-        val permissionsToRequest = mutableListOf<String>()
+        // Load service state
+        isServiceRunning = getSharedPreferences("SoundAwarePrefs", MODE_PRIVATE)
+            .getBoolean("service_enabled", false)
 
-        // Bluetooth permission for Android 12+
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
-                != PackageManager.PERMISSION_GRANTED) {
-                permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
-            }
-        }
+        updateUI()
 
-        // Notification permission for Android 13+
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-
-        if (permissionsToRequest.isNotEmpty()) {
-            ActivityCompat.requestPermissions(
-                this,
-                permissionsToRequest.toTypedArray(),
-                PERMISSION_REQUEST_CODE
-            )
-        } else {
-            startSoundAwareService()
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-
-        if (requestCode == PERMISSION_REQUEST_CODE) {
-            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
-                startSoundAwareService()
+        toggleButton.setOnClickListener {
+            if (isServiceRunning) {
+                stopMonitoringService()
+            } else {
+                startMonitoringService()
             }
         }
     }
 
-    private fun startSoundAwareService() {
+    private fun startMonitoringService() {
         val intent = Intent(this, SoundAwareForegroundService::class.java)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
         } else {
             startService(intent)
+        }
+
+        // Save state
+        getSharedPreferences("SoundAwarePrefs", MODE_PRIVATE)
+            .edit()
+            .putBoolean("service_enabled", true)
+            .apply()
+
+        isServiceRunning = true
+        updateUI()
+    }
+
+    private fun stopMonitoringService() {
+        val intent = Intent(this, SoundAwareForegroundService::class.java)
+        stopService(intent)
+
+        // Save state
+        getSharedPreferences("SoundAwarePrefs", MODE_PRIVATE)
+            .edit()
+            .putBoolean("service_enabled", false)
+            .apply()
+
+        isServiceRunning = false
+        updateUI()
+    }
+
+    private fun updateUI() {
+        if (isServiceRunning) {
+            toggleButton.text = "Turn OFF Monitoring"
+            toggleButton.backgroundTintList = ContextCompat.getColorStateList(this, android.R.color.holo_red_light)
+            statusText.text = "Actively Monitoring"
+            statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_light))
+        } else {
+            toggleButton.text = "Turn ON Monitoring"
+            toggleButton.backgroundTintList = ContextCompat.getColorStateList(this, android.R.color.holo_green_light)
+            statusText.text = "Service is OFF"
+            statusText.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
         }
     }
 }

@@ -2,6 +2,7 @@ package com.shlok.soundaware
 
 import android.app.*
 import android.content.Intent
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -13,8 +14,9 @@ class SoundAwareForegroundService : Service() {
 
     companion object {
         const val CHANNEL_ID = "soundaware_channel"
+        const val ALERT_CHANNEL_ID = "soundaware_alert_channel"
         const val NOTIFICATION_ID = 1001
-        const val CHECK_INTERVAL_MS = 3000L  // 3 seconds
+        const val CHECK_INTERVAL_MS = 3000L
         private const val TAG = "SoundAwareService"
     }
 
@@ -25,12 +27,14 @@ class SoundAwareForegroundService : Service() {
     private var isTracking = false
     private var lastCheckTime: Long = 0
 
-    // Thresholds to notify at (in percentage)
     private val thresholds = listOf(25, 50, 75, 90, 100, 125, 150)
 
     override fun onCreate() {
         super.onCreate()
+        Log.d(TAG, "🚀 Service onCreate()")
+
         createNotificationChannel()
+        createAlertNotificationChannel()
 
         usageTracker = UsageTracker(this)
 
@@ -51,6 +55,8 @@ class SoundAwareForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.d(TAG, "📞 onStartCommand() called")
+
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("SoundAware")
             .setContentText("Monitoring paused")
@@ -59,7 +65,43 @@ class SoundAwareForegroundService : Service() {
             .build()
 
         startForeground(NOTIFICATION_ID, notification)
+
+        // Return START_STICKY so service restarts if killed
         return START_STICKY
+    }
+
+    // THIS IS CRITICAL - prevents service from stopping when app is swiped
+    override fun onTaskRemoved(intent: Intent?) {
+        Log.d(TAG, "⚠️ App removed from recents - but service continues!")
+
+        // Check if user wants service to run
+        val prefs = getSharedPreferences("SoundAwarePrefs", MODE_PRIVATE)
+        val serviceEnabled = prefs.getBoolean("service_enabled", false)
+
+        if (serviceEnabled) {
+            // Restart the service
+            val restartServiceIntent = Intent(applicationContext, this::class.java)
+            val restartServicePendingIntent = PendingIntent.getService(
+                applicationContext,
+                1,
+                restartServiceIntent,
+                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val alarmService = getSystemService(ALARM_SERVICE) as AlarmManager
+            alarmService.set(
+                AlarmManager.ELAPSED_REALTIME,
+                android.os.SystemClock.elapsedRealtime() + 1000,
+                restartServicePendingIntent
+            )
+
+            Log.d(TAG, "🔄 Service will restart in 1 second")
+        } else {
+            Log.d(TAG, "🛑 Service disabled by user, will not restart")
+            stopSelf()
+        }
+
+        super.onTaskRemoved(intent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -76,14 +118,12 @@ class SoundAwareForegroundService : Service() {
         Log.d(TAG, "▶️ Started tracking at ${getCurrentUsagePercentage().toInt()}%")
         updateNotification("Actively monitoring")
 
-        // Start the periodic check
         handler.post(trackingRunnable)
     }
 
     private fun stopTracking() {
         if (!isTracking) return
 
-        // Do final calculation before stopping
         performPeriodicCheck()
 
         isTracking = false
@@ -105,21 +145,14 @@ class SoundAwareForegroundService : Service() {
     private fun performPeriodicCheck() {
         val currentTime = System.currentTimeMillis()
         val timeDeltaMs = currentTime - lastCheckTime
-        val timeDeltaMinutes = timeDeltaMs / 1000.0 / 60.0  // Convert to minutes
+        val timeDeltaMinutes = timeDeltaMs / 1000.0 / 60.0
 
-        // Calculate risk for this time period
         val riskForPeriod = usageTracker.calculateRiskForPeriod(timeDeltaMinutes)
-
-        // Add to accumulated risk and get new percentage
         val newPercentage = usageTracker.addRiskAndGetPercentage(riskForPeriod)
 
-        // Check if we crossed any threshold
         checkAndNotifyThresholds(newPercentage)
-
-        // Update notification with current percentage
         updateNotification("Usage: ${newPercentage.toInt()}%")
 
-        // Update last check time
         lastCheckTime = currentTime
 
         Log.d(TAG, "✅ Check complete: ${newPercentage.toInt()}% (added ${String.format("%.2f", riskForPeriod)} risk)")
@@ -132,7 +165,7 @@ class SoundAwareForegroundService : Service() {
             if (currentPercentage >= threshold && lastNotified < threshold) {
                 showThresholdNotification(threshold, currentPercentage)
                 usageTracker.saveLastNotifiedThreshold(threshold)
-                break  // Only notify one threshold at a time
+                break
             }
         }
     }
@@ -144,12 +177,17 @@ class SoundAwareForegroundService : Service() {
             else -> "⛔ You've exceeded your safe limit by ${threshold - 100}%!"
         }
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
             .setContentTitle("SoundAware Alert")
             .setContentText(message)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVibrate(longArrayOf(0, 500, 200, 500))
+            .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             .build()
 
         val notificationManager = getSystemService(NotificationManager::class.java)
@@ -186,7 +224,39 @@ class SoundAwareForegroundService : Service() {
         }
     }
 
+    private fun createAlertNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                ALERT_CHANNEL_ID,
+                "SoundAware Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Important alerts about your listening safety"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 500, 200, 500)
+                enableLights(true)
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    null
+                )
+            }
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
     override fun onDestroy() {
+        Log.d(TAG, "💀 Service onDestroy()")
+
+        // Check if user wants service to run
+        val prefs = getSharedPreferences("SoundAwarePrefs", MODE_PRIVATE)
+        val serviceEnabled = prefs.getBoolean("service_enabled", false)
+
+        if (serviceEnabled) {
+            Log.d(TAG, "🔄 Service will restart because it's still enabled")
+            // Service will be restarted by onTaskRemoved or by the system (START_STICKY)
+        }
+
         stopTracking()
         bluetoothMonitor.stopMonitoring()
         super.onDestroy()
